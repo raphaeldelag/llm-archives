@@ -10,6 +10,7 @@ def load_stories(file_path):
 # Initialize the Groq client
 client = Groq(
     api_key=os.environ.get("GROQ_API_KEY"),
+    max_retries=5,
 )
 
 # Path to your JSON file containing stories
@@ -95,7 +96,7 @@ for i, story in enumerate(stories):
         all_entities.append(entity_data)
         
         # Print the result for this story
-        print(json.dumps(entity_data, indent=2))
+        print(json.dumps(entity_data, indent=2, ensure_ascii=False))
         print("-" * 50)
         
     except json.JSONDecodeError as e:
@@ -107,6 +108,6 @@ for i, story in enumerate(stories):
 # Save all extracted entities to a file
 output_file = "extracted_entities.json"
 with open(output_file, "w") as f:
-    json.dump(all_entities, f, indent=2)
+    json.dump(all_entities, f, indent=2, ensure_ascii=False)
 
 print(f"All entities have been saved to {output_file}")

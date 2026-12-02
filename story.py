@@ -9,6 +9,7 @@ def load_story(file_path):
 # Initialize the Groq client
 client = Groq(
     api_key=os.environ.get("GROQ_API_KEY"),
+    max_retries=5,
 )
 
 # Path to your text file containing a single story

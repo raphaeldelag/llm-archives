@@ -15,6 +15,8 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 import feedparser
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 
 CATEGORIES = {
@@ -32,35 +34,58 @@ SESSION = requests.Session()
 SESSION.headers.update({
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
 })
+# Added beyond the gist: retry transient rate limits and honor the server's Retry-After.
+SESSION.mount(
+    "https://",
+    HTTPAdapter(max_retries=Retry(
+        total=3,
+        backoff_factor=1,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=frozenset(["GET"]),
+        respect_retry_after_header=True,
+    )),
+)
 
 
-def fetch_latest_article(feed_url: str) -> dict | None:
-    """Fetch only the latest article from RSS feed."""
+def fetch_feed_entries(feed_url: str) -> list[feedparser.FeedParserDict]:
+    """Fetch and parse one feed, retrying transient HTTP errors."""
     try:
         response = SESSION.get(feed_url, timeout=30)
         response.raise_for_status()
     except requests.RequestException as e:
         print(f"Error fetching feed {feed_url}: {e}")
-        return None
+        return []
+    return feedparser.parse(response.content).entries
 
-    feed = feedparser.parse(response.content)
 
-    if not feed.entries:
-        return None
-
-    # Get the first (most recent) entry
-    entry = feed.entries[0]
-
-    return {
-        "title": entry.get("title", ""),
-        "link": entry.get("link", ""),
-        "published": entry.get("published", ""),
-        "published_parsed": format_published_date(entry.get("published_parsed")),
-        "summary": entry.get("summary", ""),
-        "author": get_author(entry),
-        "id": entry.get("link", ""),
-        "categories": [cat.term for cat in entry.get("tags", [])],
-    }
+def fetch_next_article(
+    entries: list[feedparser.FeedParserDict], category_slug: str, stories: dict
+) -> dict | None:
+    """Choose the newest feed article that is not already archived."""
+    # Unlike the gist's first-entry-only approach, skip duplicates so overlapping
+    # category feeds can still contribute distinct stories.
+    for entry in entries:
+        article = {
+            "title": entry.get("title", ""),
+            "link": entry.get("link", ""),
+            "published": entry.get("published", ""),
+            "published_parsed": format_published_date(entry.get("published_parsed")),
+            "summary": entry.get("summary", ""),
+            # Added beyond the gist: RSS text is a fallback if the page is blocked.
+            "rss_content": extract_feed_content(entry),
+            "author": get_author(entry),
+            "id": entry.get("link", ""),
+            "categories": [cat.term for cat in entry.get("tags", [])],
+        }
+        existing = stories.get(article["id"])
+        if existing:
+            if category_slug not in existing["feed_categories"]:
+                existing["feed_categories"].append(category_slug)
+            continue
+        if len(stories) >= 7:
+            return None
+        return article
+    return None
 
 
 def get_author(entry: feedparser.FeedParserDict) -> str:
@@ -83,27 +108,65 @@ def format_published_date(parsed_date) -> str:
     return ""
 
 
+def extract_feed_content(entry: feedparser.FeedParserDict) -> str:
+    """Extract full or extended text from an RSS entry's content field."""
+    content_values = entry.get("content", [])
+    if not content_values:
+        return ""
+    html = content_values[0].get("value", "")
+    soup = BeautifulSoup(html, "html.parser")
+    # Match the gist's extraction of section headings alongside paragraphs.
+    paragraphs = [
+        element.get_text().strip()
+        for element in soup.find_all(["p", "h2", "h3", "h4"])
+        if element.get_text().strip()
+        and (element.name != "p" or not is_link_only(element))
+    ]
+    if paragraphs:
+        return clean_content("\n\n".join(paragraphs))
+    return clean_content(soup.get_text("\n\n").strip())
+
+
 def fetch_full_content(article_url: str) -> str:
-    """Fetch full article content using BeautifulSoup to extract articleContainer."""
+    """Fetch the article body from current and legacy page layouts."""
     try:
         response = SESSION.get(article_url, timeout=30)
         response.raise_for_status()
-        soup = BeautifulSoup(response.content, 'html.parser')
-
-        # Find the article content in articleContainer div
-        article_container = soup.find('div', class_='articleContainer')
-        if article_container:
-            paragraphs = [
-                p.get_text().strip()
-                for p in article_container.find_all('p')
-                if p.get_text().strip() and not is_link_only(p)
-            ]
-            return clean_content('\n\n'.join(paragraphs))
-
-        return ""
-    except Exception as e:
+    except requests.RequestException as e:
         print(f"Error fetching {article_url}: {e}")
         return ""
+
+    soup = BeautifulSoup(response.content, "html.parser")
+    # Use the gist's current-layout selector, retaining its legacy fallback.
+    article_container = soup.select_one("#dataContent") or soup.find(
+        "div", class_="articleContainer"
+    )
+    if not article_container:
+        print(f"Could not find article content in {article_url}")
+        return ""
+
+    # The gist includes section headings as part of the article body.
+    elements = [
+        element.get_text().strip()
+        for element in article_container.find_all(["p", "h2", "h3", "h4"])
+        if element.get_text().strip()
+        and (element.name != "p" or not is_link_only(element))
+    ]
+    content = clean_content("\n\n".join(elements))
+    if not content:
+        print(f"No article text found in {article_url}")
+    return content
+
+
+def fetch_story_content(article_data: dict) -> str:
+    """Prefer the article page, falling back to the RSS content field."""
+    content = fetch_full_content(article_data["link"])
+    if content:
+        return content
+    content = article_data.get("rss_content", "")
+    if content:
+        print("  Using RSS content as fallback")
+    return content
 
 
 def is_link_only(paragraph) -> bool:
@@ -143,28 +206,34 @@ def create_entry_json(article_data: dict, content_text: str, category_slug: str)
     }
 
 
-def scrape_category(category_slug: str, feed_url: str, stories: dict) -> bool:
-    """Scrape the latest story from one category and add it to `stories`."""
+def scrape_category(
+    category_slug: str, feed_entries: list[feedparser.FeedParserDict], stories: dict
+) -> bool:
+    """Scrape a distinct latest story from one category and add it to `stories`."""
     print(f"Scraping {category_slug}...")
 
-    article_data = fetch_latest_article(feed_url)
+    article_data = fetch_next_article(feed_entries, category_slug, stories)
 
     if not article_data:
-        print(f"  No articles found in feed")
-        return False
+        print("  No new story to add from this feed")
+        return bool(feed_entries)
 
-    print(f"  Latest: {article_data['title'][:50]}...")
+    print(f"  Story: {article_data['title'][:50]}...")
 
-    # The same story can lead more than one category, or already be saved
     existing = stories.get(article_data["id"])
     if existing:
         if category_slug not in existing["feed_categories"]:
             existing["feed_categories"].append(category_slug)
-        print(f"  Already saved; skipping download")
+        content_text = fetch_story_content(article_data)
+        if content_text:
+            existing["content"] = content_text
+            print(f"  Refreshed full content ({len(content_text)} chars)")
+        else:
+            print(f"  Kept saved content (full content unavailable)")
         return True
 
     # Fetch full content
-    content_text = fetch_full_content(article_data["link"])
+    content_text = fetch_story_content(article_data)
 
     if not content_text:
         # Fallback: use summary as content
@@ -178,26 +247,50 @@ def scrape_category(category_slug: str, feed_url: str, stories: dict) -> bool:
 
 
 def load_existing() -> dict:
-    """Load stories saved by earlier runs, keyed by id."""
+    """Load unique stories saved by earlier runs, keyed by article id."""
     if not OUTPUT_FILE.exists():
         return {}
     with open(OUTPUT_FILE, encoding="utf-8") as f:
         saved = json.load(f)
+    stories = {}
     for story in saved:
         story.setdefault("feed_categories", [])
-        story["content"] = clean_content(story["content"])
-    return {story["id"]: story for story in saved}
-
-
-def refresh_saved(stories: dict) -> None:
-    """Download the text of every saved story again, using the current cleanup."""
-    for story in stories.values():
-        print(f"Refreshing {story['title'][:50]}...")
-        content_text = fetch_full_content(story["link"])
-        if content_text:
-            story["content"] = content_text
+        story["content"] = clean_content(story.get("content", ""))
+        existing = stories.get(story["id"])
+        if existing:
+            for category_slug in story["feed_categories"]:
+                if category_slug not in existing["feed_categories"]:
+                    existing["feed_categories"].append(category_slug)
         else:
-            print("  Couldn't fetch; keeping the saved text")
+            stories[story["id"]] = story
+    return stories
+
+
+def refresh_saved(
+    stories: dict,
+    feeds_by_category: dict[str, list[feedparser.FeedParserDict]],
+) -> None:
+    """Refresh saved text from article pages, falling back to RSS content."""
+    stories_by_link = {}
+    for story in stories.values():
+        stories_by_link.setdefault(story["link"], []).append(story)
+
+    rss_content_by_link = {}
+    for entries in feeds_by_category.values():
+        for entry in entries:
+            link = entry.get("link", "")
+            content_text = extract_feed_content(entry)
+            if link and content_text:
+                rss_content_by_link[link] = content_text
+
+    for link, matching_stories in stories_by_link.items():
+        print(f"Refreshing {matching_stories[0]['title'][:50]}...")
+        content_text = fetch_full_content(link) or rss_content_by_link.get(link, "")
+        if content_text:
+            for story in matching_stories:
+                story["content"] = content_text
+        else:
+            print("  Article and RSS content unavailable; keeping the saved text")
 
 
 def main():
@@ -208,13 +301,18 @@ def main():
     stories = load_existing()
     count_before = len(stories)
 
-    if "--refresh" in sys.argv:
-        refresh_saved(stories)
+    # Fetch each feed once and reuse it for refresh and category scraping.
+    feeds_by_category = {
+        category_slug: fetch_feed_entries(feed_url)
+        for category_slug, feed_url in CATEGORIES.items()
+    }
+
+    refresh_saved(stories, feeds_by_category)
 
     total_scraped = 0
-    for category_slug, feed_url in CATEGORIES.items():
+    for category_slug, feed_entries in feeds_by_category.items():
         try:
-            if scrape_category(category_slug, feed_url, stories):
+            if scrape_category(category_slug, feed_entries, stories):
                 total_scraped += 1
         except Exception as e:
             print(f"Error scraping {category_slug}: {e}")

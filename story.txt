@@ -1,0 +1,55 @@
+Jensen Huang Surprises Audience With Appearance at Nvidia’s GTC Conference
+Tripp Mickle5-6 minutes 12/2/2026
+In an interlude between meetings and testimony on Capitol Hill, Mr. Huang spoke about his company’s products, just like old times.
+
+Midway through a panel discussion about artificial intelligence agents at Nvidia’s conference in Washington Wednesday, the audience gasped.
+
+Jensen Huang, the company’s chief executive, stepped slowly into view on an auditorium stage and quietly walked toward five panelists who were talking about how to create more secure A.I. systems. He shook all the panelists’ hands and then waved to the crowd of about 500 people as it applauded and roared.
+
+“Thank you so much,” Mr. Huang said, as he placed his hand over his heart.
+
+Mr. Huang asked the panelists if he could join them. Then, he took a seat on the edge of a circular side table that was nestled between a row of five seats. He then began to recount the product announcements that the company had made the prior day — announcements that, in normal times, he would have delivered himself.
+
+But these aren’t normal times.
+
+Mr. Huang was unavailable Tuesday because he spent 11 hours on Capitol Hill for a closed-door interview with House committee members, who grilled him about A.I. chip smuggling, President Trump and Alice Huang, the Chinese businesswoman with whom he had an affair and who U.S. intelligence have determined was providing information to Beijing.
+
+The interview didn’t go well. Top lawmakers emerged afterward and voiced frustration that Mr. Huang repeatedly claimed ignorance to direct questions that he should have anticipated.
+
+On Wednesday, Mr. Huang started the day by returning to Capitol Hill to speak with Representative Jim Himes, a Democrat from Connecticut, who is on the House intelligence committee. Then he hustled across town to the Ronald Reagan Building where Nvidia is hosting an A.I. conference.
+
+Onstage at the conference, called GTC Washington, Mr. Huang looked relaxed and relieved to be talking about something other than the controversies that led to his resignation last month as the company’s chief executive. Last week, its board reinstated him after Mr. Trump intervened to assure the company that Mr. Huang didn’t pose a national security threat.
+
+“You might not have heard,” Mr. Huang said, but “I was gone for a couple of weeks. Sorry about that.”
+
+The crowd laughed as Mr. Huang continued.
+
+“My goodness,” he said. “Look at all the amazing things you guys did. You went to space. You’re building factories. You put factories in space. You put space inside factories.”
+
+Then he looked to his right and asked Emil Michael, the Defense Department’s chief technology officer, “what’s going on with you?”
+
+“I’m excited that the leader of open source remains at Nvidia,” Mr. Michael said. “We need you to keep pushing that.”
+
+The crowd applauded as Mr. Huang nodded.
+
+Through much of the past two years, Mr. Huang has worn the same thing in public: a black leather jacket, black T-shirt and black jeans. But on this occasion, he had shed the leather for a softer, blue jacket that appeared to be made from cotton.
+
+“GTC is one of the most important things we do,” he said.
+
+During his roughly 20 minutes onstage, Mr. Huang recounted the company’s product announcements, which his longtime deputy, Ian Buck, had revealed on Tuesday. He spoke about an A.I. supercomputer called the Kyber Galaxy that the company has made for use in space. It will begin sending the product into orbit next year in collaboration with SpaceX.
+
+“We use radiation to electrify it,” he said. “It’s pretty cool stuff.”
+
+He also talked about the company’s plans to begin making shipping containers that are outfitted with A.I. systems. The containers, which will be assembled by Foxconn in Houston, will shorten the time it takes to build data centers and allow companies to build them faster.
+
+“We’re creating the future together,” Mr. Huang said. “We’re happy to bring everyone along.”
+
+Corrected on
+
+Dec. 2, 2026
+
+: 
+
+An earlier version of this article misstated the surname of Jensen Huang’s longtime deputy at Nvidia. He is Ian Buck, not Ian King.
+
+Tripp Mickle reports for The Times on some of the world’s biggest tech companies, including Nvidia, Google and Apple. He also writes about tech industry trends like layoffs and artificial intelligence.
